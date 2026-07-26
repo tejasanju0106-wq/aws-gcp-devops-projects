@@ -14,6 +14,14 @@ WORKFLOW_NAME = "user-signup-workflow"
 RETRYABLE_STATUSES = ["FAILED", "PARTIAL_FAILED"]
 
 
+def log_event(severity, message, job_id=None, **extra):
+    entry = {"severity": severity, "message": message, "functionName": "retry-failed-jobs"}
+    if job_id:
+        entry["jobId"] = job_id
+    entry.update(extra)
+    print(json.dumps(entry))
+
+
 @functions_framework.http
 def retry_failed_jobs(request):
     jobs_ref = db.collection("jobs")
@@ -30,10 +38,10 @@ def retry_failed_jobs(request):
         name = job_data.get("name")
         retry_count = job_data.get("retryCount", 0)
 
-        print(f"DEBUG: found retryable job {job_id}, current status={job_data.get('overallStatus')}, retryCount={retry_count}")
+        log_event("INFO", "Found retryable job", job_id=job_id, currentStatus=job_data.get("overallStatus"), retryCount=retry_count)
 
         if retry_count >= 3:
-            print(f"DEBUG: job {job_id} has already been retried {retry_count} times, skipping")
+            log_event("WARNING", "Job exceeded max retry attempts, skipping", job_id=job_id, retryCount=retry_count)
             continue
 
         parent = f"projects/{PROJECT_ID}/locations/{LOCATION}/workflows/{WORKFLOW_NAME}"
@@ -50,14 +58,14 @@ def retry_failed_jobs(request):
                 "retryCount": retry_count + 1,
             })
 
-            print(f"DEBUG: restarted workflow for job {job_id}, new execution={execution_id}")
+            log_event("INFO", "Restarted workflow for job", job_id=job_id, workflowExecutionId=execution_id)
             retried_count += 1
             results.append({"jobId": job_id, "status": "retried"})
 
         except Exception as e:
-            print(f"ERROR: failed to retry job {job_id}: {str(e)}")
+            log_event("ERROR", f"Failed to retry job: {str(e)}", job_id=job_id)
             results.append({"jobId": job_id, "status": "retry_failed", "error": str(e)})
 
-    print(f"DEBUG: retry-failed-jobs completed, retried {retried_count} job(s)")
+    log_event("INFO", f"retry-failed-jobs completed, retried {retried_count} job(s)", retriedCount=retried_count)
 
     return (json.dumps({"status": "success", "retriedCount": retried_count, "results": results}), 200)

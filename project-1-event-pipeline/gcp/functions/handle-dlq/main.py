@@ -6,7 +6,16 @@ from google.cloud import firestore
 db = firestore.Client()
 
 
+def log_event(severity, message, job_id=None, **extra):
+    entry = {"severity": severity, "message": message, "functionName": "handle-dlq"}
+    if job_id:
+        entry["jobId"] = job_id
+    entry.update(extra)
+    print(json.dumps(entry))
+
+
 def _handle_failure(cloud_event, stage_name):
+    job_id = None
     try:
         data = cloud_event.data["message"]["data"]
         message_json = base64.b64decode(data).decode("utf-8")
@@ -15,10 +24,10 @@ def _handle_failure(cloud_event, stage_name):
         job_id = message.get("jobId")
         email = message.get("email", "unknown")
 
-        print(f"DEBUG: handle-dlq triggered for stage={stage_name}, jobId={job_id}")
+        log_event("WARNING", f"DLQ message received for stage={stage_name}", job_id=job_id, stage=stage_name)
 
         if not job_id:
-            print("ERROR: No jobId in DLQ message, cannot mark stage as failed")
+            log_event("ERROR", "No jobId in DLQ message, cannot mark stage as failed", stage=stage_name)
             return "OK"
 
         stage_ref = db.collection("jobs").document(job_id).collection("stages").document(stage_name)
@@ -29,12 +38,18 @@ def _handle_failure(cloud_event, stage_name):
             "errorMessage": f"Message exceeded max delivery attempts and landed in {stage_name}-dlq-topic",
         })
 
-        print(f"ALERT: job {job_id} stage {stage_name} marked FAILED after exhausting retries (email: {email})")
+        log_event(
+            "ERROR",
+            f"Job permanently failed at stage={stage_name} after exhausting retries",
+            job_id=job_id,
+            stage=stage_name,
+            email=email,
+        )
 
         return "OK"
 
     except Exception as e:
-        print(f"FATAL ERROR in handle-dlq ({stage_name}): {type(e).__name__}: {str(e)}")
+        log_event("ERROR", f"FATAL ERROR in handle-dlq ({stage_name}): {type(e).__name__}: {str(e)}", job_id=job_id, stage=stage_name)
         raise
 
 

@@ -10,6 +10,14 @@ secret_client = secretmanager.SecretManagerServiceClient()
 PROJECT_ID = "devops-learning-p1-teja"
 
 
+def log_event(severity, message, job_id=None, **extra):
+    entry = {"severity": severity, "message": message, "functionName": "consumer-notification"}
+    if job_id:
+        entry["jobId"] = job_id
+    entry.update(extra)
+    print(json.dumps(entry))
+
+
 def get_email_api_key():
     secret_path = f"projects/{PROJECT_ID}/secrets/email-provider-api-key/versions/latest"
     response = secret_client.access_secret_version(name=secret_path)
@@ -27,22 +35,22 @@ def consumer_notification(cloud_event):
         email = message.get("email", "unknown")
         name = message.get("name", "unknown")
 
-        print(f"DEBUG: received message with jobId={job_id}, email={email}, name={name}")
+        log_event("INFO", "Received message", job_id=job_id, email=email)
 
         if not job_id:
-            print("ERROR: No jobId in message, cannot track stage status")
+            log_event("ERROR", "No jobId in message, cannot track stage status")
             return "OK"
 
         stage_ref = db.collection("jobs").document(job_id).collection("stages").document("notification")
         existing = stage_ref.get()
 
         if existing.exists and existing.to_dict().get("status") == "COMPLETED":
-            print(f"Job {job_id} notification already COMPLETED, skipping (idempotency)")
+            log_event("INFO", "Already COMPLETED, skipping (idempotency)", job_id=job_id)
             return "OK"
 
         api_key = get_email_api_key()
-        print(f"DEBUG: fetched email provider API key (first 4 chars: {api_key[:4]}...)")
-        print(f"Sending welcome email to {name} ({email})")
+        log_event("INFO", "Fetched email provider API key", job_id=job_id)
+        log_event("INFO", "Sending welcome email", job_id=job_id, email=email)
 
         stage_ref.set({
             "status": "COMPLETED",
@@ -51,10 +59,10 @@ def consumer_notification(cloud_event):
             "errorMessage": None,
         })
 
-        print(f"DEBUG: Firestore write completed successfully for job {job_id}")
+        log_event("INFO", "Firestore write completed successfully", job_id=job_id)
 
         return "OK"
 
     except Exception as e:
-        print(f"FATAL ERROR in consumer_notification: {type(e).__name__}: {str(e)}")
+        log_event("ERROR", f"FATAL ERROR: {type(e).__name__}: {str(e)}", job_id=locals().get("job_id"))
         raise
