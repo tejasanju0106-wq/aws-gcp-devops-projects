@@ -34,6 +34,10 @@ resource "google_cloudfunctions2_function" "validate_input" {
     service_account_email  = google_service_account.validate_input.email
     ingress_settings        = "ALLOW_ALL"
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
 
 resource "google_cloudfunctions2_function_iam_member" "validate_input_invoker" {
@@ -78,6 +82,10 @@ resource "google_cloudfunctions2_function" "trigger_signup" {
     timeout_seconds       = 60
     service_account_email = google_service_account.trigger_signup.email
     ingress_settings       = "ALLOW_ALL"
+  }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
   }
 }
 
@@ -124,6 +132,10 @@ resource "google_cloudfunctions2_function" "get_job_status" {
     service_account_email = google_service_account.get_job_status.email
     ingress_settings       = "ALLOW_ALL"
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
 
 resource "google_cloudfunctions2_function_iam_member" "get_job_status_invoker" {
@@ -168,6 +180,10 @@ resource "google_cloudfunctions2_function" "retry_failed_jobs" {
     timeout_seconds       = 60
     service_account_email = google_service_account.retry_failed_jobs.email
     ingress_settings       = "ALLOW_ALL"
+  }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
   }
 }
 
@@ -220,6 +236,10 @@ resource "google_cloudfunctions2_function" "consumer_notification" {
     pubsub_topic   = google_pubsub_topic.job_events.id
     retry_policy   = "RETRY_POLICY_DO_NOT_RETRY"
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
 
 # ============================================================
@@ -264,7 +284,12 @@ resource "google_cloudfunctions2_function" "consumer_audit" {
     pubsub_topic   = google_pubsub_topic.job_events.id
     retry_policy   = "RETRY_POLICY_DO_NOT_RETRY"
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
+
 # ============================================================
 # finalizer (Firestore-triggered)
 # ============================================================
@@ -318,6 +343,10 @@ resource "google_cloudfunctions2_function" "finalizer" {
       operator  = "match-path-pattern"
     }
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
 
 # ============================================================
@@ -362,6 +391,10 @@ resource "google_cloudfunctions2_function" "handle_notification_dlq" {
     pubsub_topic   = google_pubsub_topic.notification_dlq.id
     retry_policy   = "RETRY_POLICY_DO_NOT_RETRY"
   }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
+  }
 }
 
 resource "google_cloudfunctions2_function" "handle_audit_dlq" {
@@ -390,5 +423,9 @@ resource "google_cloudfunctions2_function" "handle_audit_dlq" {
     event_type     = "google.cloud.pubsub.topic.v1.messagePublished"
     pubsub_topic   = google_pubsub_topic.audit_dlq.id
     retry_policy   = "RETRY_POLICY_DO_NOT_RETRY"
+  }
+
+  lifecycle {
+    ignore_changes = [build_config[0].source]
   }
 }
