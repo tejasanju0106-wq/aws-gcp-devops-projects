@@ -69,3 +69,25 @@ resource "google_monitoring_alert_policy" "finalizer_job_failures_alert" {
 
   notification_channels = [google_monitoring_notification_channel.email_alerts.id]
 }
+
+resource "google_monitoring_alert_policy" "pubsub_backlog_alert" {
+  display_name = "Pub/Sub Message Backlog Too Old"
+  combiner      = "OR"
+
+  conditions {
+    display_name = "Oldest unacked message age exceeds 10 minutes"
+    condition_threshold {
+      filter          = "resource.type=\"pubsub_subscription\" AND metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 600
+      duration        = "60s"
+
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  notification_channels = [google_monitoring_notification_channel.email_alerts.id]
+}
